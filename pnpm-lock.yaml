@@ -15,8 +15,8 @@ importers:
   .:
     dependencies:
       '@inkandswitch/patchwork-pkg-base':
-        specifier: ^0.0.114
-        version: 0.0.114
+        specifier: ^0.0.186
+        version: 0.0.186
     devDependencies:
       vite:
         specifier: ^7.3.6
@@ -234,8 +234,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@inkandswitch/patchwork-pkg-base@0.0.114':
-    resolution: {integrity: sha512-0uIluklmC325al+YPKDDSHD783udDsvbKMVMQVi4LmGaaYN7kyZ8bDUNsFwmQaUvvUE0CgMIvkg95yFc9/ZGRw==}
+  '@inkandswitch/patchwork-pkg-base@0.0.186':
+    resolution: {integrity: sha512-fVm4vF2uZUTl4gAeV60y26dU6h5mqUQ8VEInAkaPTchYYU5S08Xz7TmO+YYGR1/vzVQtPvS5JNDCXn3NZQfJmw==}
 
   '@lezer/common@1.5.5':
     resolution: {integrity: sha512-Pw7PVCndruF1pb3ebCxpSVpkMHSDjwRCLcTRw+RizUKco5QbWylwq2g4lnG/RYN7yTTQDXE9F77MwtkAyphrjg==}
@@ -620,7 +620,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@inkandswitch/patchwork-pkg-base@0.0.114': {}
+  '@inkandswitch/patchwork-pkg-base@0.0.186': {}
 
   '@lezer/common@1.5.5': {}
 

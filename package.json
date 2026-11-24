@@ -3,7 +3,7 @@
 	"type": "module",
 	"private": true,
 	"dependencies": {
-		"@inkandswitch/patchwork-pkg-base": "^0.0.114"
+		"@inkandswitch/patchwork-pkg-base": "^0.0.186"
 	},
 	"devDependencies": {
 		"vite": "^7.3.6"
