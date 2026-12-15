@@ -12,6 +12,9 @@ export default defineConfig({
 			title: "Patchwork",
 			description: "local-first collaborative malleable software environment",
 			storagePrefix: "three.patchwork.inkandswitch.com",
+			// the automerge-repo 3.0.0-rc.1 / @automerge/subduction 0.29 stack is
+			// tried against staging, not the default production server
+			syncServers: {subduction: "wss://staging.subduction.sync.inkandswitch.com"},
 			server: {fs: {allow: [root, core]}},
 			keyhive: process.env.KEYHIVE === "true",
 			themeColor: {light: "#f7eee7", dark: "#000000"},
