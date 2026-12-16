@@ -4,6 +4,7 @@ import setup, {
 	showLoadingAnimation,
 } from "@inkandswitch/patchwork"
 import "./main.css"
+import {addThreeDefaults} from "./defaults"
 
 const DEFAULT_PACKAGE_LIST = "/modules.json"
 
@@ -37,3 +38,7 @@ declare global {
 
 window.accountDocHandle = window.patchwork.account
 hideLoadingAnimation()
+
+addThreeDefaults(window.patchwork).catch(error =>
+	console.warn("three: couldn't add the phonebook to this account", error),
+)

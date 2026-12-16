@@ -20,6 +20,7 @@
 		"./packages/codemirror-markdown/",
 		"./packages/sideboard/",
 		"./packages/theming/",
+		"./packages/phonebook/",
 		"./packages/three-themes/",
 		"./packages/catclock/",
 		"./packages/amtext/",

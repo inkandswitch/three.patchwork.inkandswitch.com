@@ -1,0 +1,519 @@
+/* plain on purpose: a sheet with a line round it, like seahive's loading card */
+@layer package {
+	:root,
+	:host,
+	[theme] {
+		--phonebook-ink: var(--studio-chrome-line, var(--studio-line, #1c1a17));
+		--phonebook-sheet: var(--studio-chrome, var(--studio-fill, #fffdf5));
+		--phonebook-muted: color-mix(in oklab, var(--phonebook-ink) 58%, transparent);
+		--phonebook-edge: color-mix(in oklab, var(--phonebook-ink) 22%, transparent);
+		--phonebook-wash: color-mix(in oklab, var(--phonebook-ink) 7%, transparent);
+		--phonebook-glow: #66003322;
+		--phonebook-wire: var(--phonebook-muted);
+		--phonebook-tape: #c8321e;
+		--phonebook-tape-opacity: 0.09;
+		--phonebook-tape-ink: #fff;
+		/* the theme's selection, solid so a thin line still shows */
+		--phonebook-pick: rgb(from var(--studio-selection-fill, Highlight) r g b / 1);
+		--phonebook-ease: cubic-bezier(0.23, 1, 0.32, 1);
+	}
+}
+
+/* the phone and the bee */
+
+.phonebook-button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.75rem;
+	height: 1.75rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--studio-radius-sm, 4px);
+	background: transparent;
+	color: var(--phonebook-ink);
+	cursor: pointer;
+	transition: transform 120ms var(--phonebook-ease);
+}
+
+.phonebook-button[aria-expanded="true"] {
+	background: var(--phonebook-wash);
+}
+
+.phonebook-share {
+	height: 22px;
+}
+
+.phonebook-icon {
+	display: inline-flex;
+}
+
+/* the box */
+
+.phonebook-box {
+	position: fixed;
+	z-index: 1000;
+	display: grid;
+	gap: 12px;
+	width: 18rem;
+	max-width: calc(100vw - 16px);
+	padding: 12px 14px 14px;
+	/* the sheet, wire and tape are drawn by .phonebook-outline */
+	border: 0;
+	background: none;
+	color: var(--phonebook-ink);
+	font: 14px/1.35 var(--studio-family-sans, system-ui, sans-serif);
+	box-sizing: border-box;
+	/* grows out of its button once placed; closing is instant */
+	opacity: 0;
+	scale: 0.97;
+
+	&[data-placed] {
+		opacity: 1;
+		scale: 1;
+		transition:
+			opacity 150ms var(--phonebook-ease),
+			scale 150ms var(--phonebook-ease);
+	}
+
+	& .phonebook-outline {
+		position: absolute;
+		z-index: -1;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+		pointer-events: none;
+		filter: drop-shadow(0 0 6px var(--phonebook-glow));
+	}
+
+	& .phonebook-sheet {
+		fill: var(--phonebook-sheet);
+	}
+
+	& .phonebook-line {
+		fill: none;
+		stroke: var(--phonebook-wire);
+		stroke-width: 1.1;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	& .phonebook-tape {
+		fill: var(--phonebook-tape);
+		fill-opacity: var(--phonebook-tape-opacity);
+	}
+
+	& .phonebook-tape-words {
+		fill: var(--phonebook-tape-ink);
+		fill-opacity: 0.9;
+		font: 800 11px var(--studio-family-sans, system-ui, sans-serif);
+		letter-spacing: 0.32em;
+	}
+
+	& *,
+	& *::before {
+		box-sizing: border-box;
+	}
+
+	& :focus-visible {
+		outline: 2px solid color-mix(in oklab, var(--phonebook-ink) 35%, transparent);
+		outline-offset: 1px;
+	}
+}
+
+.phonebook-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+
+	& h2 {
+		margin: 0;
+		font: inherit;
+		font-weight: 600;
+	}
+}
+
+/* buttons: quiet ones are words, the one that does the thing is filled */
+
+:is(.phonebook-box, .phonebook-line) button,
+:is(.phonebook-box, .phonebook-line) input,
+:is(.phonebook-box, .phonebook-line) select,
+:is(.phonebook-box, .phonebook-line) textarea {
+	font: inherit;
+	color: inherit;
+}
+
+:is(.phonebook-box, .phonebook-line) button {
+	cursor: pointer;
+	transition: transform 120ms var(--phonebook-ease);
+}
+
+:is(.phonebook-box, .phonebook-line) button:active:not(:disabled),
+.phonebook-button:active {
+	transform: scale(0.97);
+}
+
+:is(.phonebook-box, .phonebook-line) .phonebook-quiet,
+:is(.phonebook-box, .phonebook-line) .phonebook-remove {
+	margin: -2px -4px;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--phonebook-muted);
+	white-space: nowrap;
+}
+
+:is(.phonebook-box, .phonebook-line) .phonebook-primary {
+	padding: 4px 14px;
+	border: 1px solid var(--phonebook-ink);
+	border-radius: 5px;
+	background: var(--phonebook-ink);
+	color: var(--phonebook-sheet);
+	font-weight: 500;
+
+	&:disabled {
+		opacity: 0.3;
+		cursor: default;
+	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.phonebook-button:hover {
+		background: var(--phonebook-wash);
+	}
+
+	:is(.phonebook-box, .phonebook-line) .phonebook-quiet:hover,
+	:is(.phonebook-box, .phonebook-line) .phonebook-remove:hover {
+		color: var(--phonebook-ink);
+		background: var(--phonebook-wash);
+	}
+
+	/* remove shows on the row you're pointing at */
+	.phonebook-people li:not(:hover) .phonebook-remove:not(:focus-visible) {
+		opacity: 0;
+	}
+}
+
+/* fields */
+
+:is(.phonebook-box, .phonebook-line) input,
+:is(.phonebook-box, .phonebook-line) textarea,
+:is(.phonebook-box, .phonebook-line) select {
+	border: 1px solid var(--phonebook-edge);
+	border-radius: 5px;
+	background: var(--phonebook-sheet);
+	transition: border-color 120ms ease;
+
+	&:focus {
+		border-color: var(--phonebook-ink);
+		outline: none;
+	}
+}
+
+:is(.phonebook-box, .phonebook-line) input,
+:is(.phonebook-box, .phonebook-line) textarea {
+	width: 100%;
+	padding: 5px 8px;
+
+	&::placeholder {
+		color: var(--phonebook-muted);
+		opacity: 1;
+	}
+}
+
+:is(.phonebook-box, .phonebook-line) textarea {
+	display: block;
+	resize: none;
+	field-sizing: content;
+	min-height: 2.6em;
+	max-height: 7em;
+}
+
+/* a pasted card is a wall of base64: small and mono, so it reads as a code */
+.phonebook-box textarea:not(:placeholder-shown) {
+	font: 12px/1.35 ui-monospace, Monaco, monospace;
+	word-break: break-all;
+}
+
+:is(.phonebook-box, .phonebook-line) select {
+	padding: 2px 4px;
+	cursor: pointer;
+}
+
+/* who can do what: pictures, the picked one full with a line under it */
+
+.phonebook-picker {
+	display: flex;
+	flex: none;
+	gap: 2px;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	& label {
+		position: relative;
+		display: inline-flex;
+		padding: 3px 4px 6px;
+		border-radius: 4px;
+		opacity: 0.32;
+		cursor: pointer;
+		transition: opacity 120ms ease;
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: auto 3px 0;
+			height: 3px;
+			border-radius: 1.5px;
+			background: var(--phonebook-pick);
+			scale: 0 1;
+			transition: scale 150ms var(--phonebook-ease);
+		}
+
+		&:has(:checked) {
+			opacity: 1;
+
+			&::after {
+				scale: 1;
+			}
+		}
+
+		&:has(:focus-visible) {
+			outline: 2px solid color-mix(in oklab, var(--phonebook-ink) 35%, transparent);
+			outline-offset: 1px;
+		}
+	}
+
+	& svg {
+		width: 1.6em;
+		height: 1.6em;
+	}
+
+	& input {
+		position: absolute;
+		inset: 0;
+		margin: 0;
+		opacity: 0;
+		cursor: inherit;
+	}
+
+	&:disabled label,
+	& label:has(:disabled) {
+		cursor: default;
+	}
+
+	& label:has(:disabled):not(:has(:checked)) {
+		opacity: 0.12;
+	}
+}
+
+.phonebook-owner {
+	color: var(--phonebook-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.phonebook-picker:enabled label:not(:has(:checked, :disabled)):hover {
+		opacity: 0.7;
+	}
+}
+
+/* people */
+
+.phonebook-people {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	& li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		min-height: 28px;
+	}
+
+	& li > :first-child {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+.phonebook-empty {
+	margin: 0;
+	color: var(--phonebook-muted);
+}
+
+/* the share box's people sit under a line, like the tray's form */
+.phonebook-anyone + .phonebook-people,
+.phonebook-add {
+	padding-top: 12px;
+	border-top: 1px solid var(--phonebook-edge);
+}
+
+.phonebook-add {
+	display: grid;
+	gap: 6px;
+}
+
+.phonebook-row {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 2px;
+}
+
+.phonebook-anyone {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 28px;
+}
+
+.phonebook-problem {
+	flex: 1;
+	margin: 0;
+	color: var(--phonebook-muted);
+	font-size: 13px;
+
+	&:empty {
+		display: none;
+	}
+}
+
+/* a row's buttons, and the dot for something new */
+
+.phonebook-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 8px;
+}
+
+.phonebook-who {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.phonebook-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--phonebook-tape);
+}
+
+.phonebook-button {
+	position: relative;
+}
+
+.phonebook-button[data-unread]::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	right: 3px;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--phonebook-tape);
+	box-shadow: 0 0 0 2px var(--phonebook-sheet);
+}
+
+/* a line: a note to write, then what's been sent, newest first */
+
+.phonebook-line {
+	display: grid;
+	align-content: start;
+	gap: 16px;
+	max-width: 36rem;
+	margin: 0 auto;
+	padding: 32px 20px 64px;
+	color: var(--phonebook-ink);
+
+	& h1 {
+		margin: 0;
+		font-size: 1.6rem;
+		font-weight: 500;
+	}
+}
+
+.phonebook-line-note {
+	display: grid;
+	gap: 6px;
+
+	& textarea {
+		box-sizing: border-box;
+	}
+}
+
+.phonebook-line-items {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+
+	& li {
+		display: grid;
+		gap: 2px;
+		justify-items: start;
+		max-width: 80%;
+	}
+
+	& li[data-mine] {
+		justify-self: end;
+		justify-items: end;
+	}
+
+	& time {
+		color: var(--phonebook-muted);
+		font-size: 12px;
+	}
+}
+
+.phonebook-line-text,
+.phonebook-line-doc {
+	margin: 0;
+	padding: 6px 10px;
+	border: 1px solid var(--phonebook-edge);
+	border-radius: 8px;
+	background: var(--phonebook-sheet);
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+[data-mine] > :is(.phonebook-line-text, .phonebook-line-doc) {
+	background: var(--phonebook-wash);
+}
+
+.phonebook-line-doc {
+	color: inherit;
+	font-weight: 500;
+	text-decoration: underline;
+	text-decoration-color: var(--phonebook-edge);
+	text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.phonebook-box {
+		scale: 1;
+	}
+
+	.phonebook-picker label::after {
+		transition: none;
+	}
+
+	:is(.phonebook-box, .phonebook-line) button:active:not(:disabled),
+	.phonebook-button:active {
+		transform: none;
+	}
+}
