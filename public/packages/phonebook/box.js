@@ -297,13 +297,21 @@ export function head(title, action) {
 	return el("div", {className: "phonebook-head"}, el("h2", {}, title), action)
 }
 
-/** copy text, saying so on the button for a moment */
+/**
+ * copy text, saying so on the button for a moment. `text` may be a promise
+ * (a card the worker is still making): a ClipboardItem takes it, so the copy
+ * keeps the click's permission while it waits
+ */
 export async function copy(button, text) {
 	const label = button.textContent
 	// so the button doesn't jump when its label changes
 	button.style.minWidth = `${button.offsetWidth}px`
 	try {
-		await navigator.clipboard.writeText(text)
+		if (typeof text === "string") await navigator.clipboard.writeText(text)
+		else {
+			const blob = Promise.resolve(text).then(text => new Blob([text], {type: "text/plain"}))
+			await navigator.clipboard.write([new ClipboardItem({"text/plain": blob})])
+		}
 		button.textContent = "copied"
 	} catch {
 		button.textContent = "couldn't copy"

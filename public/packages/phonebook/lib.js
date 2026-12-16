@@ -1,7 +1,10 @@
 // what the tray and the share box both need: the hive, contact cards, and the
 // phonebook doc (this account's tool-storage doc for "phonebook")
-import {emptyChange} from "@automerge/automerge"
-import {ContactCard, Power} from "@automerge/automerge-repo-keyhive"
+//
+// keyhive lives in the automerge worker. a tab asks it things through
+// `window.hive` (this device: its id, its card, taking in someone else's) and
+// `handle.keyhive()` (one doc's members and public access), with plain
+// values: cards are bytes, people are `0x…` ids, powers are strings
 import {request} from "@inkandswitch/patchwork-providers"
 
 export const PHONEBOOK_TYPE = "phonebook"
@@ -9,21 +12,15 @@ export const LINE_TYPE = "phonebook-line"
 const INBOX_NAME = ".inbox"
 const TOOL_STORAGE_ID = "phonebook"
 
-// Patchwork's public pair and editor (core/bootloader/src/public-pair-principals.ts).
-// The bootloader's public-pair export isn't in the importmap, so the cards are
-// copied here. Reader gets read, fetcher gets relay: that's "anyone with the
-// link can see", the same grant pushwork's --public-access read makes. Editor
-// gets edit on top: "anyone with the link can edit".
-const PUBLIC_READER_CARD =
-	"S0hUAPWbJm0npwWYZ47LibxUOWr+dDCAC5DDJMnjR4GEUYhsQBp2CjDk7+G52zrN7SrjVlnfN30cqQp3MxTttq/xMfVsHj8BhD/btfRm1mNL0d7tDQjMcZ7B1NFT9KLWuPsvQ0LEcoJSixq2GIo3QyN71uCCqZuHaf9eYK43JVdODI5wU5v4oh3Tpbb7SjI0gNShyZAOBUQ+IXbNHofaup/VfJ4N"
-const PUBLIC_EDITOR_CARD =
-	"S0hUAFwvlr1QGn6gR/SnrRGxl6cvjc5CK8z2AMgh4rJcs36xQBdqQr1fDiLW4yeTZMNMuDwXAhc/M2P7faDXiV6+XiIWgcO5+P4DqgmMftdrm05Ow9H32Fs97UJengeZX3QLDU6HOBcpgeqX4CjkKjyyd638u8kYcKuW59n65S/BpHijiHIFe+G70H+58o0gTQ2N/axquCGmKx7FoCcaK22nVWEM"
-const PUBLIC_FETCHER_CARD =
-	"S0hUABQlQe7ocIK62rwmRmz6z3wMdK2cEaxglQBrRQeHL3blQOvB0/ykDa617s1Q0Ka71kr9BLaQNjj8pPjJ3Upqgxgd6ZvSn2DEKI62sFrICxm5jiFwJm76BfrWT0b9hzZ/1iaVW+fsEE/NTCBl0Kiabeqk8urFVlnYLPbI99VmJ21hhc+nCs+C2+vCQQ3noalqLQh1E7gWkIsdG6UsUeZI4E4K"
-
-/** the user's AutomergeRepoKeyhive, or undefined on a site without keyhive */
+/** the worker's keyhive, as it answers for this device; undefined on a site without one */
 export function hiveFor(element) {
 	return element?.hive ?? window.patchwork?.hive ?? window.hive
+}
+
+/** one doc's keyhive membership; throws on a site without keyhive */
+export function docHive(handle) {
+	if (typeof handle?.keyhive !== "function") throw new Error("this site has no keyhive")
+	return handle.keyhive()
 }
 
 export function toBase64(bytes) {
@@ -36,40 +33,35 @@ function fromBase64(text) {
 	return Uint8Array.from(atob(text), char => char.charCodeAt(0))
 }
 
-/** the hex listMembers uses for a member's id */
-export function hex(bytes) {
-	return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+/**
+ * my contact card, as the text someone pastes into their phonebook. each one
+ * has a new prekey, so make it when someone asks for it, not ahead of time
+ */
+export async function myCardText(hive) {
+	return toBase64(await hive.contactCard())
 }
 
-/** my contact card, as the text someone pastes into their phonebook */
-export function myCardText(hive) {
-	return toBase64(hive.active.contactCard.toBytes())
-}
-
-/** a pasted card, checked; throws if it isn't one */
-export function parseCard(text) {
+/** a pasted card's bytes; throws if it can't be one. keyhive checks it properly */
+function parseCard(text) {
 	const clean = text.replace(/\s+/g, "")
 	if (!/^[A-Za-z0-9+/]{64,}={0,2}$/.test(clean)) {
 		throw new Error("that isn't a contact card")
 	}
-	return ContactCard.fromBytes(fromBase64(clean))
-}
-
-export function cardId(card) {
-	return hex(card.id.toBytes())
+	return fromBase64(clean)
 }
 
 export function myId(hive) {
-	return hex(hive.active.individual.id.toBytes())
+	return hive.id
 }
 
 // a card for one person: my card and our line, so pasting it puts the line in
 // their inbox too. it's no use to anyone else, who can't open the line
-function lineCardText(hive, line) {
-	return toBase64(new TextEncoder().encode(JSON.stringify({card: myCardText(hive), line})))
+async function lineCardText(hive, line) {
+	const card = await myCardText(hive)
+	return toBase64(new TextEncoder().encode(JSON.stringify({card, line})))
 }
 
-/** a pasted card, plain or for one person: {card, line?}; throws if it isn't one */
+/** a pasted card, plain or for one person: {card, line?}, card as bytes; throws if it isn't one */
 export function readCard(text) {
 	const clean = text.replace(/\s+/g, "")
 	try {
@@ -98,7 +90,7 @@ export async function findPhonebook(element) {
 	return handle
 }
 
-/** contacts, by name */
+/** contacts, by name. each one's `id` is their keyhive id */
 export function contactsOf(doc) {
 	return Object.entries(doc?.contacts ?? {})
 		.map(([id, contact]) => ({id, ...contact}))
@@ -111,18 +103,20 @@ export function contactsOf(doc) {
  */
 export async function addContact(element, hive, phonebook, name, cardText) {
 	const {card, line} = readCard(cardText)
-	const id = cardId(card)
-	const me = myId(hive)
-	if (id === me) throw new Error("that's your own card")
-	await hive.receiveContactCard(card)
+	// keyhive keeps them from now on, so granting them things later needs
+	// only the id; the card is kept in case it's ever needed again
+	const id = await hive.receiveContactCard(card).catch(() => {
+		throw new Error("that isn't a contact card")
+	})
+	if (id === myId(hive)) throw new Error("that's your own card")
 	const had = phonebook.doc()?.contacts?.[id]
 	phonebook.change(doc => {
 		const contact = doc.contacts[id]
 		if (contact) {
 			contact.name = name
-			contact.card = toBase64(card.toBytes())
+			contact.card = toBase64(card)
 		} else {
-			doc.contacts[id] = {name, card: toBase64(card.toBytes()), addedAt: Date.now()}
+			doc.contacts[id] = {name, card: toBase64(card), addedAt: Date.now()}
 		}
 	})
 	if (line) return joinLine(element, phonebook, id, line, had)
@@ -143,7 +137,7 @@ async function joinLine(element, phonebook, id, line, had) {
 	})
 	const name = phonebook.doc().contacts[id].name
 	await fileLine(element, name, line)
-	// I can write to it once my keyhive hears I'm in, which can take a while
+	// I can open it once my keyhive hears I'm in, which can take a while
 	const started = Date.now()
 	findSoon(element.repo, line, () => Date.now() - started > 5 * 60_000)
 		.then(handle => nameOnLine(handle, id, name))
@@ -171,7 +165,7 @@ export async function makeLine(element, hive, phonebook, id) {
 		doc.people = [me, id]
 		doc.names = {[id]: contact.name}
 	})
-	await setAccess(hive, handle, contact.card, "edit")
+	await setAccess(handle, id, "edit")
 	phonebook.change(doc => {
 		doc.contacts[id].line = handle.url
 		doc.contacts[id].lineOwner = me
@@ -195,9 +189,12 @@ export async function removeContact(element, hive, phonebook, id) {
 	await unfileLine(element, contact.line)
 	// mine to revoke them from; theirs I just stop looking at
 	if (contact.lineOwner === myId(hive)) {
-		await hive.revokeMemberFromDoc(contact.line, id).catch(error =>
-			console.warn("phonebook: couldn't take them off the line", error),
-		)
+		try {
+			const line = await element.repo.find(contact.line)
+			await docHive(line).revokeMember(id)
+		} catch (error) {
+			console.warn("phonebook: couldn't take them off the line", error)
+		}
 	}
 }
 
@@ -260,19 +257,41 @@ async function unfileLine(element, url) {
 
 // things on a line
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+/**
+ * resolves when keyhive says I can read `url`, or after `ms`, whichever is
+ * first. keyhive tells every tab when it learns something; asking it whether
+ * that was my access is cheap
+ */
+function readableOrAfter(url, ms) {
+	const hive = hiveFor()
+	return new Promise(resolve => {
+		let stop = () => {}
+		const done = () => {
+			clearTimeout(timer)
+			stop()
+			resolve()
+		}
+		const timer = setTimeout(done, ms)
+		if (hive?.onChange) {
+			stop = hive.onChange(() => {
+				hive.canRead(url).then(yes => yes && done(), () => {})
+			})
+		}
+	})
+}
 
 /**
  * a doc someone just let me into: unavailable until my keyhive hears I'm a
- * member, which can take a while. keeps asking, less often, until `isGone()`
+ * member and the server has sent it. tries again when keyhive says I can read
+ * it, and now and then anyway, until `isGone()`
  */
 export async function findSoon(repo, url, isGone = () => false) {
-	for (let wait = 2_000; ; wait = Math.min(wait * 2, 60_000)) {
+	for (let wait = 5_000; ; wait = Math.min(wait * 2, 5 * 60_000)) {
 		try {
 			return await repo.find(url)
 		} catch (error) {
 			if (isGone()) throw error
-			await sleep(wait)
+			await readableOrAfter(url, wait)
 			if (isGone()) throw error
 		}
 	}
@@ -309,96 +328,39 @@ export async function putOnLine(element, hive, lineUrl, thing) {
 /** send a doc down a line, letting them see it if they can't yet */
 export async function sendDoc(element, hive, handle, contact) {
 	if (!contact.line) throw new Error("no line with them yet")
-	const id = cardId(parseCard(contact.card))
-	if ((await accessOf(hive, handle.url, id)) === "none") {
-		await setAccess(hive, handle, contact.card, "read")
+	if ((await accessOf(handle, contact.id)) === "none") {
+		await setAccess(handle, contact.id, "read")
 	}
 	const doc = handle.doc()
 	const title = doc?.title || doc?.["@patchwork"]?.title || doc?.name
 	await putOnLine(element, hive, contact.line, {url: handle.url, title: typeof title === "string" ? title : undefined})
 }
 
-// a member can only decrypt changes made after they joined, so each grant is
-// followed by an empty change, the way pushwork touches its docs
-function touch(handle) {
-	handle.update(doc => emptyChange(doc))
-}
-
-// the sync server only keeps and hands out a doc it's a relay of. patchwork
-// .create adds it; a doc from a plain repo.create2 (chat messages, tldraw
-// files, the seeded examples) never had it, so sharing one gave access to
-// something no one else could fetch
-async function withServer(hive, url) {
-	const server = hive.syncServerIdentifierHex?.()
-	if (!server) return
-	const members = await hive.listMembers(url)
-	if (members.some(m => m.id === server)) return
-	await hive.addSyncServerRelayToDoc(url)
-}
-
-const ACCESS = {
-	read: () => Power.read(),
-	edit: () => Power.edit(),
-}
+// on main, each grant was followed by an empty change, since a member could
+// only decrypt changes made after they joined. on alphaville's KeyhiveBackend
+// they read what was there before too (a line's people and names, a sent doc's
+// title, with nothing written after the grant), so there's none here
 
 /** set one person's access to a doc: "none", "read" or "edit" */
-export async function setAccess(hive, handle, cardText, level) {
-	const card = parseCard(cardText)
-	const id = cardId(card)
-	const current = await accessOf(hive, handle.url, id)
+export async function setAccess(handle, id, level) {
+	const hive = docHive(handle)
+	const current = (await hive.accessFor(id)) ?? "none"
 	if (current === level) return
-	if (current !== "none") await hive.revokeMemberFromDoc(handle.url, id)
-	if (level !== "none") {
-		await withServer(hive, handle.url)
-		await hive.addMemberToDoc(handle.url, card, ACCESS[level]())
-		touch(handle)
-	}
+	if (current !== "none") await hive.revokeMember(id)
+	if (level !== "none") await hive.addMember(id, level)
 }
 
-/** "none", "read", "edit" or "admin" */
-export async function accessOf(hive, url, id) {
-	const members = await hive.listMembers(url)
-	const member = members.find(m => m.id === id)
-	return member ? member.access.toString().toLowerCase() : "none"
+/** "none", "relay", "read", "edit" or "admin" */
+export async function accessOf(handle, id) {
+	return (await docHive(handle).accessFor(id)) ?? "none"
 }
-
-const publicIds = () => ({
-	reader: cardId(parseCard(PUBLIC_READER_CARD)),
-	fetcher: cardId(parseCard(PUBLIC_FETCHER_CARD)),
-	editor: cardId(parseCard(PUBLIC_EDITOR_CARD)),
-})
-
-const memberIds = async (hive, url) => new Set((await hive.listMembers(url)).map(m => m.id))
 
 /** what anyone with the link can do: "none", "read" or "edit" */
-export async function publicAccess(hive, url) {
-	const ids = await memberIds(hive, url)
-	const {reader, editor} = publicIds()
-	if (ids.has(editor)) return "edit"
-	return ids.has(reader) ? "read" : "none"
+export function publicAccess(handle) {
+	return docHive(handle).publicAccess()
 }
 
-/** let anyone with the link do `level`: "none", "read" or "edit" */
-export async function setPublic(hive, handle, level) {
-	const {reader, fetcher, editor} = publicIds()
-	const ids = await memberIds(hive, handle.url)
-	const grant = async (id, card, power) => {
-		if (!ids.has(id)) await hive.addMemberToDoc(handle.url, parseCard(card), power)
-	}
-	const revoke = async id => {
-		if (ids.has(id)) await hive.revokeMemberFromDoc(handle.url, id)
-	}
-	if (level === "none") {
-		await revoke(editor)
-		await revoke(reader)
-		await revoke(fetcher)
-		return
-	}
-	await withServer(hive, handle.url)
-	// editors read through the reader, so edit is read and more
-	await grant(fetcher, PUBLIC_FETCHER_CARD, Power.relay())
-	await grant(reader, PUBLIC_READER_CARD, Power.read())
-	if (level === "edit") await grant(editor, PUBLIC_EDITOR_CARD, Power.edit())
-	else await revoke(editor)
-	touch(handle)
+/** let anyone with the link do `level`: "none", "read" or "edit". needs admin */
+export function setPublic(handle, level) {
+	return docHive(handle).setPublicAccess(level)
 }

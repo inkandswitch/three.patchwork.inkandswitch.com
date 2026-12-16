@@ -1,17 +1,6 @@
 // the bee in the doc title bar: who can see this doc
 import {el, boxButton, copy, head, picker, BEE, CAT, HIDER, READER} from "./box.js"
-import {
-	cardId,
-	contactsOf,
-	findPhonebook,
-	hex,
-	hiveFor,
-	parseCard,
-	publicAccess,
-	sendDoc,
-	setAccess,
-	setPublic,
-} from "./lib.js"
+import {contactsOf, docHive, findPhonebook, hiveFor, publicAccess, sendDoc, setAccess, setPublic} from "./lib.js"
 
 const LEVELS = [
 	["none", "can't see", HIDER],
@@ -32,8 +21,7 @@ export function ShareButton(handle, element) {
 			const link = el("button", {type: "button", className: "phonebook-quiet"}, "copy link")
 			link.addEventListener("click", () => copy(link, location.href))
 			const people = el("ul", {className: "phonebook-people"})
-			// no public editor yet, so the link can't edit
-			const anyone = picker(LEVELS, "phonebook-anyone", {off: ["edit"]})
+			const anyone = picker(LEVELS, "phonebook-anyone")
 			anyone.disabled = true
 
 			box.append(
@@ -55,6 +43,8 @@ export function ShareButton(handle, element) {
 
 			let gone = false
 			let phonebook
+			// who it's gone to while the box is open, so a redraw doesn't forget
+			const sent = new Set()
 			const say = error => {
 				problem.textContent = error?.message ?? String(error)
 				place()
@@ -62,28 +52,26 @@ export function ShareButton(handle, element) {
 
 			const render = async () => {
 				const contacts = contactsOf(phonebook?.doc())
-				let members
+				let members, mine, open
 				try {
-					members = await hive.listMembers(handle.url)
+					const doc = docHive(handle)
+					;[members, mine, open] = await Promise.all([doc.members(), doc.myAccess(), publicAccess(handle)])
 				} catch (error) {
-					return say(
-						error?.name === "UnprotectedDocError"
-							? "this doc isn't in keyhive, so anyone with the link can open it"
-							: error,
-					)
+					return say(error)
 				}
 				if (gone) return
-				const access = new Map(members.map(m => [m.id, m.access.toString().toLowerCase()]))
-				const me = hex(hive.active.individual.id.toBytes())
-				const admin = access.get(me) === "admin"
+				const access = new Map(members.map(m => [m.id, m.power]))
+				const admin = mine === "admin"
 
-				anyone.value = await publicAccess(hive, handle.url)
+				anyone.value = open
 				anyone.disabled = !admin
 
 				people.replaceChildren(
 					...(contacts.length
 						? contacts.map(person => {
-								const level = access.get(cardId(parseCard(person.card))) ?? "none"
+								// relay only passes it on, so for a person that's can't see
+								const power = access.get(person.id)
+								const level = !power || power === "relay" ? "none" : power
 								const id = `phonebook-level-${person.id}`
 								const name = el("span", {id}, person.name)
 								if (level === "admin") return el("li", {}, name, el("span", {className: "phonebook-owner"}, "owner"))
@@ -91,8 +79,8 @@ export function ShareButton(handle, element) {
 								pick.value = level
 								pick.disabled = !admin
 								// down your line with them; it lets them see it first
-								const send = el("button", {type: "button", className: "phonebook-quiet"}, "send")
-								send.disabled = !person.line || (level === "none" && !admin)
+								const send = el("button", {type: "button", className: "phonebook-quiet"}, sent.has(person.id) ? "sent" : "send")
+								send.disabled = sent.has(person.id) || !person.line || (level === "none" && !admin)
 								send.title = !person.line
 									? `no line with ${person.name} yet: make one with the phone`
 									: `put this in your line with ${person.name}`
@@ -101,6 +89,7 @@ export function ShareButton(handle, element) {
 									problem.textContent = ""
 									try {
 										await sendDoc(element, hive, handle, person)
+										sent.add(person.id)
 										send.textContent = "sent"
 									} catch (error) {
 										say(error)
@@ -111,7 +100,7 @@ export function ShareButton(handle, element) {
 									pick.disabled = true
 									problem.textContent = ""
 									try {
-										await setAccess(hive, handle, person.card, pick.value)
+										await setAccess(handle, person.id, pick.value)
 									} catch (error) {
 										say(error)
 									}
@@ -129,7 +118,7 @@ export function ShareButton(handle, element) {
 				anyone.disabled = true
 				problem.textContent = ""
 				try {
-					await setPublic(hive, handle, anyone.value)
+					await setPublic(handle, anyone.value)
 				} catch (error) {
 					say(error)
 				}
@@ -142,9 +131,12 @@ export function ShareButton(handle, element) {
 				phonebook.on("change", render)
 				render()
 			})
+			// someone else changed who sees it, or keyhive heard about them
+			const stopHive = hive.onChange?.(() => phonebook && render())
 
 			return () => {
 				gone = true
+				stopHive?.()
 				phonebook?.off("change", render)
 			}
 		},
