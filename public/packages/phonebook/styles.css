@@ -28,16 +28,24 @@
 	width: 1.75rem;
 	height: 1.75rem;
 	padding: 0;
-	border: 0;
+	/* a square like the task queue's in the title bar: a thin line, the chrome's fill */
+	border: var(--studio-border-width, 1px) var(--studio-border-style, solid)
+		var(--studio-chrome-offset-20, var(--studio-fill-offset-20, #d4d4d4));
 	border-radius: var(--studio-radius-sm, 4px);
-	background: transparent;
+	background: var(--studio-chrome, var(--studio-fill, white));
 	color: var(--phonebook-ink);
-	cursor: pointer;
+	box-sizing: border-box;
+	cursor: var(--studio-cursor-pointer, pointer);
 	transition: transform 120ms var(--phonebook-ease);
+
+	&:focus-visible {
+		outline: 2px solid var(--studio-focus, color-mix(in oklab, var(--phonebook-ink) 35%, transparent));
+		outline-offset: 1px;
+	}
 }
 
 .phonebook-button[aria-expanded="true"] {
-	background: var(--phonebook-wash);
+	background: var(--studio-chrome-offset-10, var(--studio-fill-offset-10, #f2f2f2));
 }
 
 .phonebook-share {
@@ -182,7 +190,7 @@
 
 @media (hover: hover) and (pointer: fine) {
 	.phonebook-button:hover {
-		background: var(--phonebook-wash);
+		background: var(--studio-chrome-offset-10, var(--studio-fill-offset-10, #f2f2f2));
 	}
 
 	:is(.phonebook-box, .phonebook-line) .phonebook-quiet:hover,
