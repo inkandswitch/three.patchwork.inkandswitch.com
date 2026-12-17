@@ -1,12 +1,12 @@
 // the phone in the system tray: your card to give people, and theirs
-import {el, boxButton, copy, head, PHONE} from "./box.js"
+import {el, boxButton, copy, fillWhen, head, ROLODEX} from "./box.js"
 import {
 	addContact,
 	cardForContact,
 	contactsOf,
+	findHive,
 	findPhonebook,
 	findSoon,
-	hiveFor,
 	makeLine,
 	myCardText,
 	myId,
@@ -20,7 +20,8 @@ import {
  * phonebook) changes; `unread(contact)` says what they've sent you since you
  * last looked
  */
-function watchLines(element, phonebook, me, changed) {
+function watchLines(element, hive, phonebook, changed) {
+	const me = myId(hive)
 	const lines = new Map()
 	const sync = () => {
 		const wanted = new Set(contactsOf(phonebook.doc()).map(contact => contact.line).filter(Boolean))
@@ -33,7 +34,7 @@ function watchLines(element, phonebook, me, changed) {
 			if (lines.has(url)) continue
 			const entry = {}
 			lines.set(url, entry)
-			findSoon(element.repo, url, () => lines.get(url) !== entry).then(
+			findSoon(element, hive, url, () => lines.get(url) !== entry).then(
 				handle => {
 					if (lines.get(url) !== entry) return
 					entry.handle = handle
@@ -58,20 +59,15 @@ function watchLines(element, phonebook, me, changed) {
 }
 
 export function PhonebookTray(element) {
-	const hive = hiveFor(element)
-	const phonebookReady = hive ? findPhonebook(element) : undefined
+	const hiveReady = findHive(element)
+	const phonebookReady = hiveReady.then(hive => hive && findPhonebook(element))
 	const listeners = new Set()
 	let watch
 
 	const {button, close} = boxButton({
 		label: "phonebook",
-		svg: PHONE,
-		fill(box, {place}) {
-			if (!hive) {
-				box.append(head("phonebook"), el("p", {className: "phonebook-empty"}, "this site has no keyhive"))
-				return
-			}
-
+		svg: ROLODEX,
+		fill: fillWhen(hiveReady, "phonebook", "this site has no keyhive", (box, hive, {place}) => {
 			const list = el("ul", {className: "phonebook-people"})
 			const name = el("input", {id: "phonebook-name", placeholder: "name", autocomplete: "off"})
 			name.setAttribute("aria-label", "their name")
@@ -176,7 +172,7 @@ export function PhonebookTray(element) {
 				gone = true
 				listeners.delete(render)
 			}
-		},
+		}),
 	})
 
 	// the dot on the phone: someone's sent you something
@@ -187,10 +183,10 @@ export function PhonebookTray(element) {
 	}
 	let phonebook
 	let gone = false
-	phonebookReady?.then(handle => {
-		if (gone) return
+	Promise.all([hiveReady, phonebookReady]).then(([hive, handle]) => {
+		if (gone || !handle) return
 		phonebook = handle
-		watch = watchLines(element, handle, myId(hive), changed)
+		watch = watchLines(element, hive, handle, changed)
 	})
 
 	element.append(button)

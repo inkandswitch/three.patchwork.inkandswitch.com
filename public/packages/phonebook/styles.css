@@ -48,6 +48,12 @@
 	background: var(--studio-chrome-offset-10, var(--studio-fill-offset-10, #f2f2f2));
 }
 
+.phonebook-share-slot {
+	display: flex;
+	align-items: center;
+	height: 100%;
+}
+
 .phonebook-share {
 	height: 22px;
 }

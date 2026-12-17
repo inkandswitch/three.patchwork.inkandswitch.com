@@ -5,22 +5,76 @@
 // `window.hive` (this device: its id, its card, taking in someone else's) and
 // `handle.keyhive()` (one doc's members and public access), with plain
 // values: cards are bytes, people are `0x…` ids, powers are strings
+//
+// a site still on automerge-repo 2 can have pop's tray running repo 3 beside
+// it, as `window.__repo` and `window.__hive`: pop.js makes that answer the
+// same, with `hive.repo` for the docs keyhive knows (pop's long ids)
 import {request} from "@inkandswitch/patchwork-providers"
+import {isKeyhiveUrl, popHive} from "./pop.js"
 
 export const PHONEBOOK_TYPE = "phonebook"
 export const LINE_TYPE = "phonebook-line"
 const INBOX_NAME = ".inbox"
 const TOOL_STORAGE_ID = "phonebook"
 
-/** the worker's keyhive, as it answers for this device; undefined on a site without one */
+// a repo 2 site's `window.hive` is keyhive itself, not a tab's view of it
+const isTabHive = hive => typeof hive?.id === "string" && typeof hive.receiveContactCard === "function"
+
+/**
+ * the keyhive this device answers to, now: the worker's, or pop's. undefined
+ * on a site without one, or before pop's tray has started
+ */
 export function hiveFor(element) {
-	return element?.hive ?? window.patchwork?.hive ?? window.hive
+	const worker = [element?.hive, window.patchwork?.hive, window.hive].find(isTabHive)
+	if (worker) return worker
+	if (window.__hive && window.__repo) return popHive(window.__hive, window.__repo)
+}
+
+/**
+ * the keyhive, once there is one. pop's tray starts its repo 3 a while after
+ * the page, so give it `wait` ms to turn up; undefined if it doesn't
+ */
+export function findHive(element, wait = 30_000) {
+	const now = hiveFor(element)
+	if (now || !wait) return Promise.resolve(now)
+	return new Promise(resolve => {
+		const started = Date.now()
+		const timer = setInterval(() => {
+			const hive = hiveFor(element)
+			if (!hive && Date.now() - started < wait) return
+			clearInterval(timer)
+			resolve(hive)
+		}, 250)
+	})
+}
+
+/** where `url` lives: pop's repo 3 for a doc keyhive knows, the page's repo otherwise */
+export function repoFor(element, hive, url) {
+	return hive?.repo && isKeyhiveUrl(url) ? hive.repo : element.repo
+}
+
+/** whether keyhive says who can see this doc, or (on repo 2) anyone with the link can */
+export function inKeyhive(hive, handle) {
+	return hive?.repo ? isKeyhiveUrl(handle?.url) : typeof handle?.keyhive === "function"
 }
 
 /** one doc's keyhive membership; throws on a site without keyhive */
-export function docHive(handle) {
+export async function docHive(hive, handle) {
+	if (hive?.docHive) return hive.docHive(handle)
 	if (typeof handle?.keyhive !== "function") throw new Error("this site has no keyhive")
 	return handle.keyhive()
+}
+
+/** a new doc of `type`, where keyhive can share it */
+async function createDoc(hive, type, init) {
+	if (hive?.repo) {
+		const doc = {"@patchwork": {type}}
+		init(doc)
+		return hive.repo.create(doc)
+	}
+	const create = window.patchwork?.create
+	if (!create) throw new Error("this site can't make docs")
+	return create(type, init)
 }
 
 export function toBase64(bytes) {
@@ -119,7 +173,7 @@ export async function addContact(element, hive, phonebook, name, cardText) {
 			doc.contacts[id] = {name, card: toBase64(card), addedAt: Date.now()}
 		}
 	})
-	if (line) return joinLine(element, phonebook, id, line, had)
+	if (line) return joinLine(element, hive, phonebook, id, line, had)
 	if (!had?.line) await makeLine(element, hive, phonebook, id)
 	else await fileLine(element, name, had.line)
 }
@@ -127,7 +181,7 @@ export async function addContact(element, hive, phonebook, name, cardText) {
 // we both added each other from plain cards, so there are two lines. the one
 // whose owner's id sorts first stays; the other side drops theirs when the
 // card for them arrives, as we do here
-async function joinLine(element, phonebook, id, line, had) {
+async function joinLine(element, hive, phonebook, id, line, had) {
 	const keepMine = had?.line && had.line !== line && had.lineOwner !== id && had.lineOwner < id
 	if (keepMine) return fileLine(element, had.name, had.line)
 	if (had?.line && had.line !== line) await unfileLine(element, had.line)
@@ -139,7 +193,7 @@ async function joinLine(element, phonebook, id, line, had) {
 	await fileLine(element, name, line)
 	// I can open it once my keyhive hears I'm in, which can take a while
 	const started = Date.now()
-	findSoon(element.repo, line, () => Date.now() - started > 5 * 60_000)
+	findSoon(element, hive, line, () => Date.now() - started > 5 * 60_000)
 		.then(handle => nameOnLine(handle, id, name))
 		.catch(error => console.warn("phonebook: couldn't put their name on the line", error))
 }
@@ -158,14 +212,13 @@ export async function makeLine(element, hive, phonebook, id) {
 	const contact = phonebook.doc()?.contacts?.[id]
 	if (!contact) throw new Error("they're not in your phonebook")
 	if (contact.line) return contact.line
-	const create = window.patchwork?.create
-	if (!create) throw new Error("this site can't make docs")
 	const me = myId(hive)
-	const handle = await create(LINE_TYPE, doc => {
+	const handle = await createDoc(hive, LINE_TYPE, doc => {
 		doc.people = [me, id]
 		doc.names = {[id]: contact.name}
+		doc.items ??= []
 	})
-	await setAccess(handle, id, "edit")
+	await setAccess(hive, handle, id, "edit")
 	phonebook.change(doc => {
 		doc.contacts[id].line = handle.url
 		doc.contacts[id].lineOwner = me
@@ -190,8 +243,8 @@ export async function removeContact(element, hive, phonebook, id) {
 	// mine to revoke them from; theirs I just stop looking at
 	if (contact.lineOwner === myId(hive)) {
 		try {
-			const line = await element.repo.find(contact.line)
-			await docHive(line).revokeMember(id)
+			const line = await repoFor(element, hive, contact.line).find(contact.line)
+			await (await docHive(hive, line)).revokeMember(id)
 		} catch (error) {
 			console.warn("phonebook: couldn't take them off the line", error)
 		}
@@ -262,8 +315,7 @@ async function unfileLine(element, url) {
  * first. keyhive tells every tab when it learns something; asking it whether
  * that was my access is cheap
  */
-function readableOrAfter(url, ms) {
-	const hive = hiveFor()
+function readableOrAfter(hive, url, ms) {
 	return new Promise(resolve => {
 		let stop = () => {}
 		const done = () => {
@@ -285,13 +337,14 @@ function readableOrAfter(url, ms) {
  * member and the server has sent it. tries again when keyhive says I can read
  * it, and now and then anyway, until `isGone()`
  */
-export async function findSoon(repo, url, isGone = () => false) {
+export async function findSoon(element, hive, url, isGone = () => false) {
+	const repo = repoFor(element, hive, url)
 	for (let wait = 5_000; ; wait = Math.min(wait * 2, 5 * 60_000)) {
 		try {
 			return await repo.find(url)
 		} catch (error) {
 			if (isGone()) throw error
-			await readableOrAfter(url, wait)
+			await readableOrAfter(hive, url, wait)
 			if (isGone()) throw error
 		}
 	}
@@ -314,7 +367,7 @@ export function markSeen(phonebook, id, line, me) {
 /** put something on a line: {url, title} for a doc, {text} for a note */
 export async function putOnLine(element, hive, lineUrl, thing) {
 	const started = Date.now()
-	const line = await findSoon(element.repo, lineUrl, () => Date.now() - started > 60_000)
+	const line = await findSoon(element, hive, lineUrl, () => Date.now() - started > 60_000)
 	const item = {from: myId(hive), at: Date.now()}
 	if (thing.url) item.url = thing.url
 	if (thing.title) item.title = thing.title
@@ -328,8 +381,9 @@ export async function putOnLine(element, hive, lineUrl, thing) {
 /** send a doc down a line, letting them see it if they can't yet */
 export async function sendDoc(element, hive, handle, contact) {
 	if (!contact.line) throw new Error("no line with them yet")
-	if ((await accessOf(handle, contact.id)) === "none") {
-		await setAccess(handle, contact.id, "read")
+	// on repo 2 a doc keyhive doesn't know is open to anyone with its link
+	if (inKeyhive(hive, handle) && (await accessOf(hive, handle, contact.id)) === "none") {
+		await setAccess(hive, handle, contact.id, "read")
 	}
 	const doc = handle.doc()
 	const title = doc?.title || doc?.["@patchwork"]?.title || doc?.name
@@ -342,25 +396,25 @@ export async function sendDoc(element, hive, handle, contact) {
 // title, with nothing written after the grant), so there's none here
 
 /** set one person's access to a doc: "none", "read" or "edit" */
-export async function setAccess(handle, id, level) {
-	const hive = docHive(handle)
-	const current = (await hive.accessFor(id)) ?? "none"
+export async function setAccess(hive, handle, id, level) {
+	const doc = await docHive(hive, handle)
+	const current = (await doc.accessFor(id)) ?? "none"
 	if (current === level) return
-	if (current !== "none") await hive.revokeMember(id)
-	if (level !== "none") await hive.addMember(id, level)
+	if (current !== "none") await doc.revokeMember(id)
+	if (level !== "none") await doc.addMember(id, level)
 }
 
 /** "none", "relay", "read", "edit" or "admin" */
-export async function accessOf(handle, id) {
-	return (await docHive(handle).accessFor(id)) ?? "none"
+export async function accessOf(hive, handle, id) {
+	return (await (await docHive(hive, handle)).accessFor(id)) ?? "none"
 }
 
 /** what anyone with the link can do: "none", "read" or "edit" */
-export function publicAccess(handle) {
-	return docHive(handle).publicAccess()
+export async function publicAccess(hive, handle) {
+	return (await docHive(hive, handle)).publicAccess()
 }
 
 /** let anyone with the link do `level`: "none", "read" or "edit". needs admin */
-export function setPublic(handle, level) {
-	return docHive(handle).setPublicAccess(level)
+export async function setPublic(hive, handle, level) {
+	return (await docHive(hive, handle)).setPublicAccess(level)
 }
