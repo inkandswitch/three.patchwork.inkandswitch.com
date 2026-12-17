@@ -1,6 +1,6 @@
 // the bee in the doc title bar: who can see this doc
 import {el, boxButton, copy, fillWhen, head, picker, BEE, CAT, HIDER, READER} from "./box.js"
-import {contactsOf, docHive, findHive, findPhonebook, inKeyhive, publicAccess, sendDoc, setAccess, setPublic} from "./lib.js"
+import {contactsOf, docHive, findHive, findPhonebook, inKeyhive, sendDoc, setAccess, setPublic} from "./lib.js"
 
 const LEVELS = [
 	["none", "can't see", HIDER],

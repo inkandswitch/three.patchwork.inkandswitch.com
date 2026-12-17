@@ -1,6 +1,6 @@
 // a line, opened from .inbox: what you and one friend have sent each other
 import {cssURL, el} from "./box.js"
-import {findPhonebook, hiveFor, markSeen, myId, putOnLine} from "./lib.js"
+import {findHive, findPhonebook, findSoon, markSeen, myId, putOnLine, repoFor} from "./lib.js"
 
 const WHEN = new Intl.DateTimeFormat(undefined, {
 	day: "numeric",
@@ -29,8 +29,7 @@ function item(entry, mine, theirName) {
 	return li
 }
 
-export function LineView(handle, element) {
-	const hive = hiveFor(element)
+export function LineView(given, element) {
 	const root = el("div", {className: "phonebook-line"})
 	const heading = el("h1", {}, "line")
 	const list = el("ol", {className: "phonebook-line-items"})
@@ -46,12 +45,37 @@ export function LineView(handle, element) {
 		root.before(el("link", {rel: "stylesheet", href: cssURL.href}))
 	}
 
-	if (!hive) {
-		problem.textContent = "this site has no keyhive"
-		note.disabled = true
-		return () => element.replaceChildren()
+	let gone = false
+	let stop = () => {}
+	note.disabled = true
+	send.disabled = true
+	problem.textContent = "looking for keyhive…"
+	findHive(element)
+		.then(async hive => {
+			if (gone) return
+			if (!hive) {
+				problem.textContent = "this site has no keyhive"
+				return
+			}
+			// pop's lines are in its repo 3, which the page's repo 2 can't open
+			const handle =
+				repoFor(element, hive, given.url) === element.repo ? given : await findSoon(element, hive, given.url, () => gone)
+			if (gone) return
+			problem.textContent = ""
+			note.disabled = false
+			stop = show(handle, hive)
+		})
+		.catch(error => {
+			problem.textContent = error?.message ?? String(error)
+		})
+
+	return () => {
+		gone = true
+		stop()
+		element.replaceChildren()
 	}
 
+	function show(handle, hive) {
 	const me = myId(hive)
 	let phonebook
 	const them = () => handle.doc()?.people?.find(id => id !== me)
@@ -89,7 +113,6 @@ export function LineView(handle, element) {
 		}
 	})
 
-	let gone = false
 	handle.on("change", render)
 	document.addEventListener("visibilitychange", render)
 	findPhonebook(element).then(found => {
@@ -101,10 +124,9 @@ export function LineView(handle, element) {
 	render()
 
 	return () => {
-		gone = true
 		handle.off("change", render)
 		phonebook?.off("change", render)
 		document.removeEventListener("visibilitychange", render)
-		element.replaceChildren()
+	}
 	}
 }

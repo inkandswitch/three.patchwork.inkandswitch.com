@@ -18,7 +18,8 @@ const INBOX_NAME = ".inbox"
 const TOOL_STORAGE_ID = "phonebook"
 
 // a repo 2 site's `window.hive` is keyhive itself, not a tab's view of it
-const isTabHive = hive => typeof hive?.id === "string" && typeof hive.receiveContactCard === "function"
+const isTabHive = hive =>
+	typeof hive?.id === "string" && typeof hive.contactCard === "function" && typeof hive.onChange === "function"
 
 /**
  * the keyhive this device answers to, now: the worker's, or pop's. undefined
