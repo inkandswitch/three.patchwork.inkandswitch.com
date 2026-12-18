@@ -128,6 +128,22 @@ export function popHive(local, repo) {
 			}
 			return found
 		},
+		/**
+		 * before the first write to a doc anyone can edit, join its keys, or the
+		 * write waits forever. alphaville's worker does this for every write
+		 */
+		async beforeWriting(handle) {
+			if (!isKeyhiveUrl(handle?.url)) return
+			const doc = (await repo.find(handle.url)).keyhive()
+			await withFreed(doc.documentId, docId =>
+				local.queue.run(async () => {
+					const keyhive = local.keyhive()
+					if (!(await keyhive.canRead(docId))) return
+					// false, and nothing changes, for a member
+					if (await keyhive.addSelfTo(docId)) local.onLocalChange?.()
+				}),
+			)
+		},
 		/** one doc's membership, as `handle.keyhive()` answers on a repo 3 site */
 		async docHive(handle) {
 			if (!isKeyhiveUrl(handle?.url)) {

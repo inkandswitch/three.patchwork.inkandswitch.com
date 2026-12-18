@@ -22,6 +22,17 @@ export const plugins = [
 		},
 	},
 	{
+		type: "patchwork:datatype",
+		id: "phonebook-mailbox",
+		name: "Mailbox",
+		icon: "Mailbox",
+		unlisted: true,
+		async load() {
+			const {MailboxDatatype} = await import("./phonebook.js")
+			return MailboxDatatype
+		},
+	},
+	{
 		type: "patchwork:tool",
 		id: "phonebook-line",
 		name: "Line",

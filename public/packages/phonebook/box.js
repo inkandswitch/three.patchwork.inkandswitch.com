@@ -23,9 +23,9 @@ export function icon(svg) {
 	return span
 }
 
-// a little rolodex, cards fanned round the drum, the front one smiling
-const CARD = `<rect x="7.5" y="4" width="9" height="11" rx="1.2" fill="var(--phonebook-sheet, transparent)"`
-export const ROLODEX = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${CARD} transform="rotate(-38 12 15.5)"/>${CARD} transform="rotate(38 12 15.5)"/>${CARD} transform="rotate(-19 12 15.5)"/>${CARD} transform="rotate(19 12 15.5)"/>${CARD}/><path d="M10.3 8.3v.8M13.7 8.3v.8M10.6 11q1.4 1.2 2.8 0"/><rect x="3.5" y="14" width="17" height="4" rx="2" fill="var(--phonebook-sheet, transparent)"/><path d="M7 18v3.2M17 18v3.2M5 21.2h14"/></svg>`
+// an old desk address book: a spine, a label on the cover, and
+// alphabet thumb tabs stepping down the edge
+export const ROLODEX = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3.8h1.4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H17M17 8.4h1.4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H17M17 13h1.4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H17" fill="var(--phonebook-sheet, transparent)"/><rect x="4.4" y="2.6" width="12.6" height="18.8" rx="1.4" fill="var(--phonebook-sheet, transparent)"/><path d="M7.4 2.6v18.8"/><rect x="9.4" y="7" width="5.4" height="4" rx=".6"/></svg>`
 
 export const BEE = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="6.8" cy="9.6" rx="3.4" ry="2.1" transform="rotate(-28 6.8 9.6)"/><ellipse cx="17.2" cy="9.6" rx="3.4" ry="2.1" transform="rotate(28 17.2 9.6)"/><path d="M10.9 4.3 9.6 2.2M13.1 4.3l1.3-2.1"/><circle cx="12" cy="6.2" r="2"/><ellipse cx="12" cy="14.6" rx="4" ry="5.6" fill="var(--phonebook-sheet, transparent)"/><path d="M8.3 12.6h7.4M8.2 16.2h7.6M12 20.2v1.8"/></svg>`
 

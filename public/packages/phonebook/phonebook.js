@@ -19,3 +19,13 @@ export const LineDatatype = {
 		return names.length ? names.sort().join(" & ") : "line"
 	},
 }
+
+// where people who make a line with you leave it: anyone with your card can
+// write in it
+export const MailboxDatatype = {
+	init(doc) {
+		doc.title = "mailbox"
+		doc.offers = []
+	},
+	getTitle: () => "mailbox",
+}
